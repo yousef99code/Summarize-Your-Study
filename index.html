@@ -238,7 +238,7 @@
 
             <div class="flex items-center gap-3">
                 <span class="px-3 py-1 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-                    Built by Youssef Madin
+                    Built by Youssef Median
                 </span>
             </div>
         </div>
@@ -251,7 +251,7 @@
         <div class="text-center max-w-3xl mx-auto mb-12">
             <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-indigo-500/15 to-cyan-500/15 border border-indigo-500/30 text-xs font-medium text-indigo-200 mb-6 shadow-sm">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                <span>Built by Youssef Madin • تم البناء بواسطة يوسف مدين</span>
+                <span>Built by Youssef Median • تم البناء بواسطة يوسف ماديان</span>
             </div>
             
             <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight mb-6 leading-[1.15]">
@@ -336,6 +336,17 @@
                             <option value="en">Academic English</option>
                             <option value="ar">Modern Standard Arabic (فصحى)</option>
                         </select>
+                    </div>
+
+                    <!-- Gemini API Key (Required when hosted on GitHub Pages) -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <label for="api-key-input" class="block text-xs font-medium text-zinc-300">Gemini API Key</label>
+                            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-[11px] text-indigo-400 hover:text-indigo-300 underline">Get Free Key</a>
+                        </div>
+                        <div class="relative">
+                            <input type="password" id="api-key-input" placeholder="AIzaSy... (Saved locally in browser)" class="w-full bg-zinc-900/90 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-indigo-500 transition-colors">
+                        </div>
                     </div>
 
                     <!-- Generate Button -->
@@ -486,6 +497,15 @@
         const fileMetaEl = document.getElementById('file-meta');
         const removeFileBtn = document.getElementById('remove-file-btn');
         const generateBtn = document.getElementById('generate-btn');
+        const apiKeyInput = document.getElementById('api-key-input');
+
+        // Load saved API key from browser localStorage for GitHub Pages usage
+        if (localStorage.getItem('prostudy_gemini_key')) {
+            apiKeyInput.value = localStorage.getItem('prostudy_gemini_key');
+        }
+        apiKeyInput.addEventListener('input', () => {
+            localStorage.setItem('prostudy_gemini_key', apiKeyInput.value.trim());
+        });
 
         // Detail Selector Buttons
         document.querySelectorAll('.detail-btn').forEach(btn => {
@@ -680,8 +700,16 @@ Core Pedagogical & Formatting Rules:
 5. SEAMLESS FLOW: Never mention chunks, windows, prompts, or AI instructions.`;
 
         async function callGeminiWithRetry(userPrompt, retries = 4) {
-            const apiKey = "";
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            const userKey = document.getElementById('api-key-input').value.trim();
+            const apiKey = userKey || "";
+            const isExternalHost = window.location.hostname.includes('github.io') || (window.location.protocol !== 'about:' && !apiKey && window.location.hostname !== 'localhost');
+            
+            if (isExternalHost && !apiKey) {
+                throw new Error("Please enter your Gemini API Key in the settings box on the left (get one free from Google AI Studio).");
+            }
+
+            const modelName = apiKey ? "gemini-2.5-flash" : "gemini-3-flash-preview";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
 
             const payload = {
                 contents: [{ parts: [{ text: userPrompt }] }],
@@ -700,7 +728,12 @@ Core Pedagogical & Formatting Rules:
                     });
 
                     if (!response.ok) {
-                        throw new Error(`HTTP ${response.status}`);
+                        const errData = await response.json().catch(() => ({}));
+                        const errMsg = errData?.error?.message || `HTTP ${response.status}`;
+                        if (response.status === 400 || response.status === 403) {
+                            throw new Error(`API Key Error: ${errMsg}`);
+                        }
+                        throw new Error(errMsg);
                     }
 
                     const result = await response.json();
@@ -708,7 +741,7 @@ Core Pedagogical & Formatting Rules:
                     if (!text) throw new Error("Empty response from model");
                     return text;
                 } catch (err) {
-                    if (attempt === retries) throw err;
+                    if (err.message.startsWith("API Key Error") || attempt === retries) throw err;
                     const delay = Math.pow(2, attempt) * 1000;
                     await new Promise(res => setTimeout(res, delay));
                 }
